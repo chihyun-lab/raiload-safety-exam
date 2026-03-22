@@ -38,7 +38,9 @@ export default async function ExamPage({
 
   return (
     <QuizClient
+      subjectId={subjectId}
       subjectName={subject.name}
+      examId={examId}
       examName={exam.name}
       questions={exam.questions}
     />
