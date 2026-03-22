@@ -3,6 +3,7 @@ export interface Question {
   text: string;
   choices: string[];
   answer: number; // 1-indexed
+  description?: string;
 }
 
 export interface Exam {
@@ -19,4 +20,13 @@ export interface Subject {
 
 export interface QuizData {
   subjects: Subject[];
+}
+
+export interface BookmarkedQuestion {
+  subjectId: string;
+  subjectName: string;
+  examId: string;
+  examName: string;
+  question: Question;
+  userAnswer: number; // 1-indexed, the wrong answer user picked
 }
