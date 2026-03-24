@@ -16,17 +16,20 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Bookmark } from "lucide-react";
 import { addBookmark, removeBookmark, isBookmarked } from "@/lib/bookmarks";
+import { useAtom } from "jotai";
+import { reviewProgressAtom } from "@/lib/quizStore";
 
 const CHOICE_LABELS = ["①", "②", "③", "④"];
 
 export default function ReviewPage() {
   const router = useRouter();
+  const [progress, setProgress] = useAtom(reviewProgressAtom);
   const [items, setItems] = useState<BookmarkedQuestion[]>([]);
   const [loaded, setLoaded] = useState(false);
 
-  const [current, setCurrent] = useState(0);
-  const [selected, setSelected] = useState<number[]>([]);
-  const [confirmed, setConfirmed] = useState<boolean[]>([]);
+  const [current, setCurrent] = useState(progress?.current ?? 0);
+  const [selected, setSelected] = useState<number[]>(progress?.selected ?? []);
+  const [confirmed, setConfirmed] = useState<boolean[]>(progress?.confirmed ?? []);
   const [showResult, setShowResult] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
   const [bookmarked, setBookmarked] = useState<boolean[]>([]);
@@ -38,8 +41,19 @@ export default function ReviewPage() {
       const parsed: BookmarkedQuestion[] = JSON.parse(raw);
       if (!parsed.length) { router.replace("/bookmarks"); return; }
       setItems(parsed);
-      setSelected(Array(parsed.length).fill(0));
-      setConfirmed(Array(parsed.length).fill(false));
+
+      // 전역 상태가 없으면 초기화
+      if (!progress) {
+        setSelected(Array(parsed.length).fill(0));
+        setConfirmed(Array(parsed.length).fill(false));
+      } else {
+        // 문제 수가 달라진 경우 리셋
+        if (progress.selected.length !== parsed.length) {
+          setSelected(Array(parsed.length).fill(0));
+          setConfirmed(Array(parsed.length).fill(false));
+          setCurrent(0);
+        }
+      }
       setBookmarked(
         parsed.map((b) => isBookmarked(b.subjectId, b.examId, b.question.number))
       );
@@ -47,7 +61,15 @@ export default function ReviewPage() {
       router.replace("/bookmarks");
     }
     setLoaded(true);
-  }, [router]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 진행 상태를 전역으로 동기화
+  useEffect(() => {
+    if (loaded && items.length > 0) {
+      setProgress({ current, selected, confirmed });
+    }
+  }, [current, selected, confirmed, loaded, items.length, setProgress]);
 
   if (!loaded || items.length === 0) return null;
 
@@ -65,7 +87,12 @@ export default function ReviewPage() {
   function confirm() {
     if (sel === 0) return;
     setConfirmed((prev) => { const n = [...prev]; n[current] = true; return n; });
-    if (sel !== q.answer) {
+    if (sel === q.answer) {
+      // 맞으면 북마크 해제
+      removeBookmark(item.subjectId, item.examId, q.number);
+      setBookmarked((prev) => { const n = [...prev]; n[current] = false; return n; });
+    } else {
+      // 오답이면 북마크 유지/추가
       addBookmark({ ...item, userAnswer: sel });
       setBookmarked((prev) => { const n = [...prev]; n[current] = true; return n; });
     }
@@ -133,7 +160,12 @@ export default function ReviewPage() {
             </div>
             <div className="flex flex-col gap-3">
               <button
-                onClick={() => { setCurrent(0); setShowResult(false); setSelected(Array(items.length).fill(0)); setConfirmed(Array(items.length).fill(false)); }}
+                onClick={() => {
+                  setCurrent(0);
+                  setShowResult(false);
+                  setSelected(Array(items.length).fill(0));
+                  setConfirmed(Array(items.length).fill(false));
+                }}
                 className="w-full py-3 bg-slate-800 text-white rounded-xl font-medium hover:bg-slate-700 transition-colors"
               >
                 처음부터 다시 풀기
@@ -260,7 +292,21 @@ export default function ReviewPage() {
 
           {isConfirmed && (
             <div className={`rounded-xl px-5 py-3 mb-4 text-sm font-medium ${isCorrect ? "bg-green-50 text-green-700 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
-              {isCorrect ? "✅ 정답입니다!" : `❌ 오답입니다. 정답: ${CHOICE_LABELS[q.answer - 1]}`}
+              {isCorrect ? (
+                <>
+                  ✅ 정답입니다!
+                  {q.description && (
+                    <div className="mt-2 font-normal text-green-600">{q.description}</div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {`❌ 오답입니다. 정답: ${CHOICE_LABELS[q.answer - 1]}`}
+                  {q.description && (
+                    <div className="mt-2 font-normal text-red-600">{q.description}</div>
+                  )}
+                </>
+              )}
             </div>
           )}
 

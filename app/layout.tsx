@@ -3,6 +3,7 @@ import "./globals.css";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import BottomNav from "@/components/BottomNav";
+import JotaiProvider from "@/components/JotaiProvider";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
@@ -19,8 +20,10 @@ export default function RootLayout({
   return (
     <html lang="ko" className={cn("h-full", "font-sans", geist.variable)}>
       <body className="min-h-full pb-16">
-        {children}
-        <BottomNav />
+        <JotaiProvider>
+          {children}
+          <BottomNav />
+        </JotaiProvider>
       </body>
     </html>
   );

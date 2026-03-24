@@ -18,8 +18,9 @@ import {
   addBookmark,
   removeBookmark,
   isBookmarked,
-  getBookmarks,
 } from "@/lib/bookmarks";
+import { useAtom } from "jotai";
+import { quizProgressAtom } from "@/lib/quizStore";
 
 interface Props {
   subjectId: string;
@@ -38,19 +39,38 @@ export default function QuizClient({
   examName,
   questions,
 }: Props) {
-  const [current, setCurrent] = useState(0);
-  const [selected, setSelected] = useState<number[]>(Array(questions.length).fill(0));
-  const [confirmed, setConfirmed] = useState<boolean[]>(Array(questions.length).fill(false));
+  const [progress, setProgress] = useAtom(quizProgressAtom);
+
+  // 전역 상태에서 복원하거나 초기화
+  const isSameExam =
+    progress?.subjectId === subjectId && progress?.examId === examId;
+
+  const [current, setCurrent] = useState(
+    isSameExam ? progress.current : 0
+  );
+  const [selected, setSelected] = useState<number[]>(
+    isSameExam ? progress.selected : Array(questions.length).fill(0)
+  );
+  const [confirmed, setConfirmed] = useState<boolean[]>(
+    isSameExam ? progress.confirmed : Array(questions.length).fill(false)
+  );
   const [showResult, setShowResult] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
-  const [bookmarked, setBookmarked] = useState<boolean[]>(Array(questions.length).fill(false));
+  const [bookmarked, setBookmarked] = useState<boolean[]>(
+    Array(questions.length).fill(false)
+  );
 
-  // Sync bookmark state from localStorage on mount
+  // 북마크 상태 localStorage에서 동기화
   useEffect(() => {
     setBookmarked(
       questions.map((q) => isBookmarked(subjectId, examId, q.number))
     );
   }, [subjectId, examId, questions]);
+
+  // 진행 상태를 전역으로 동기화
+  useEffect(() => {
+    setProgress({ subjectId, examId, current, selected, confirmed });
+  }, [subjectId, examId, current, selected, confirmed, setProgress]);
 
   const q = questions[current];
   const sel = selected[current];
@@ -74,9 +94,9 @@ export default function QuizClient({
       return next;
     });
 
-    // Auto-bookmark on wrong answer
     const correct = sel === q.answer;
     if (!correct) {
+      // 오답이면 북마크 추가
       addBookmark({
         subjectId,
         subjectName,
@@ -88,6 +108,14 @@ export default function QuizClient({
       setBookmarked((prev) => {
         const next = [...prev];
         next[current] = true;
+        return next;
+      });
+    } else {
+      // 맞으면 북마크 해제
+      removeBookmark(subjectId, examId, q.number);
+      setBookmarked((prev) => {
+        const next = [...prev];
+        next[current] = false;
         return next;
       });
     }
@@ -186,6 +214,8 @@ export default function QuizClient({
               <button
                 onClick={() => {
                   setCurrent(0);
+                  setSelected(Array(questions.length).fill(0));
+                  setConfirmed(Array(questions.length).fill(false));
                   setShowResult(false);
                 }}
                 className="w-full py-3 bg-slate-800 text-white rounded-xl font-medium hover:bg-slate-700 transition-colors"
@@ -347,7 +377,12 @@ export default function QuizClient({
               }`}
             >
               {isCorrect ? (
-                "✅ 정답입니다!"
+                <>
+                  ✅ 정답입니다!
+                  {q.description && (
+                    <div className="mt-2 font-normal text-green-600">{q.description}</div>
+                  )}
+                </>
               ) : (
                 <>
                   {`❌ 오답입니다. 정답: ${CHOICE_LABELS[q.answer - 1]}`}
